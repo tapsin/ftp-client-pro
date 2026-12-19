@@ -1,0 +1,69 @@
+1212 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.10
+1212 INFO: Python: 3.15.2
+1271 INFO: Platform: Windows-11-10.0.22631-SP0
+1271 INFO: Python environment: C:\Users\tapsin\AppData\Local\Python\pythoncore-3.15-64
+1272 INFO: wrote C:\Users\tapsin\Desktop\FTP_Program\ftp_client.spec
+1284 INFO: Module search paths (PYTHONPATH):
+['C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\python315.zip',
+ 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\DLLs',
+ 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib',
+ 'C:\\Users\\tapsin\\AppData\\Local\\Python\\bin',
+ 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64',
+ 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages',
+ 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\win32',
+ 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\win32\\lib',
+ 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\pythonwin',
+ 'C:\\Users\\tapsin\\Desktop\\FTP_Program']
+2294 INFO: checking Analysis
+2294 INFO: Building Analysis because Analysis-00.toc is non existent
+2295 INFO: Looking for Python shared library...
+2295 INFO: Using Python shared library: C:\Users\tapsin\AppData\Local\Python\pythoncore-3.15-64\python315.DLL
+2295 INFO: Running Analysis Analysis-00.toc
+2295 INFO: Target bytecode optimization level: 0
+2295 INFO: Initializing module dependency graph...
+2301 INFO: Initializing module graph hook caches...
+2320 INFO: Analyzing modules for base_library.zip ...
+3788 INFO: Processing standard module hook 'hook-encodings.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks'
+5273 INFO: Processing standard module hook 'hook-math.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks'
+6547 INFO: Processing standard module hook 'hook-difflib.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks'
+6567 INFO: Processing standard module hook 'hook-heapq.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks'
+6843 INFO: Processing standard module hook 'hook-pickle.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks'
+7851 INFO: Caching module dependency graph...
+7881 INFO: Analyzing C:\Users\tapsin\Desktop\FTP_Program\ftp_client.py
+7920 INFO: Processing pre-find-module-path hook 'hook-tkinter.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
+7938 INFO: TclTkInfo: initializing cached Tcl/Tk info...
+8312 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks'
+8399 INFO: Processing standard module hook 'hook-sqlite3.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks'
+8758 INFO: Processing module hooks (post-graph stage)...
+8785 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks'
+8787 INFO: Performing binary vs. data reclassification (1 entries)
+8788 INFO: Looking for ctypes DLLs
+8793 INFO: Analyzing run-time hooks ...
+8794 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+8797 INFO: Including run-time hook 'pyi_rth__tkinter.py' from 'C:\\Users\\tapsin\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+8800 INFO: Creating base_library.zip...
+8819 INFO: Looking for dynamic libraries
+8958 INFO: Extra DLL search directories (AddDllDirectory): []
+8958 INFO: Extra DLL search directories (PATH): []
+9314 INFO: Warnings written to C:\Users\tapsin\Desktop\FTP_Program\build\ftp_client\warn-ftp_client.txt
+9328 INFO: Graph cross-reference written to C:\Users\tapsin\Desktop\FTP_Program\build\ftp_client\xref-ftp_client.html
+9348 INFO: checking PYZ
+9348 INFO: Building PYZ because PYZ-00.toc is non existent
+9348 INFO: Building PYZ (ZlibArchive) C:\Users\tapsin\Desktop\FTP_Program\build\ftp_client\PYZ-00.pyz
+9461 INFO: Building PYZ (ZlibArchive) C:\Users\tapsin\Desktop\FTP_Program\build\ftp_client\PYZ-00.pyz completed successfully.
+9472 INFO: checking PKG
+9472 INFO: Building PKG because PKG-00.toc is non existent
+9472 INFO: Building PKG (CArchive) ftp_client.pkg
+10673 INFO: Building PKG (CArchive) ftp_client.pkg completed successfully.
+10675 INFO: Bootloader C:\Users\tapsin\AppData\Local\Python\pythoncore-3.15-64\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
+10675 INFO: checking EXE
+10675 INFO: Building EXE because EXE-00.toc is non existent
+10675 INFO: Building EXE from EXE-00.toc
+10675 INFO: Copying bootloader EXE to C:\Users\tapsin\Desktop\FTP_Program\dist\ftp_client.exe
+11111 INFO: Copying icon to EXE
+11563 INFO: Copying 0 resources to EXE
+11564 INFO: Embedding manifest in EXE
+21622 INFO: Appending PKG archive to EXE
+21633 INFO: Fixing EXE headers
+22906 INFO: Building EXE from EXE-00.toc completed successfully.
+22909 INFO: Build complete! The results are available in: C:\Users\tapsin\Desktop\FTP_Program\dist
