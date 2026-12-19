@@ -96,3 +96,19 @@ Sorular veya öneriler için: sercantapsin@gmail.com
 - 🔄 Düzenli güncellemeler ve iyileştirmeler
 
 **Teşekkürler**! Projeyi kullanarak bize destek ver ⭐
+
+---
+
+## 💝 Destekle / Donate
+
+Eğer bu proje sana yararlı olduysa, lütfen destekle:
+
+| Blockchain | Adres |
+|-----------|-------|
+| **USDT (Tron/TRC20)** | `TYCK6ZyMS6UDt787foPH2QwFuvkdqMw1Jv` |
+
+Tüm bağışlar projenin geliştirilmesi ve sürdürülmesine katkı sağlar.
+
+---
+
+Made with ❤️ by Sercan Tapşin
