@@ -103,11 +103,18 @@ Sorular veya öneriler için: sercantapsin@gmail.com
 
 Eğer bu proje sana yararlı olduysa, lütfen destekle:
 
+### Cryptocurrency
 | Blockchain | Adres |
 |-----------|-------|
 | **USDT (Tron/TRC20)** | `TYCK6ZyMS6UDt787foPH2QwFuvkdqMw1Jv` |
 
-Tüm bağışlar projenin geliştirilmesi ve sürdürülmesine katkı sağlar.
+### Diğer Yöntemler
+- **[NOWPayments Donation](https://nowpayments.io/donation/tapsin)** - Çeşitli kripto ve fiat seçenekleri
+- **[GitHub Sponsors](https://github.com/sponsors/tapsin)** - GitHub üzerinden aylık destek
+- **[Ko-fi](https://ko-fi.com/tapsin)** - Tek seferlik veya aylık bağış
+- ⭐ **GitHub'da yıldız ver** - Tamamen ücretsiz ama çok yardımcı!
+
+Tüm bağışlar projenin geliştirilmesi ve sürdürülmesine katkı sağlar. Teşekkürler! 🙏
 
 ---
 
