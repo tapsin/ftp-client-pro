@@ -865,7 +865,12 @@ class FTPClient:
 
             try:
                 listing = []
-                self.ftp.dir(listing.append)
+                try:
+                    # Try LIST -a to include hidden files
+                    self.ftp.dir('-a', listing.append)
+                except:
+                    # Fallback to standard LIST
+                    self.ftp.dir(listing.append)
 
                 for line in listing:
                     try:
@@ -1062,9 +1067,25 @@ class FTPClient:
             messagebox.showwarning("Uyarı", "FTP'ye bağlanmadınız")
             return
 
-        filepath = filedialog.askopenfilename()
+        # Try to get selected file from local tree first
+        selected_item = self.local_tree.selection()
+        filepath = None
+
+        if selected_item:
+            # Get selected file from tree
+            filename_display = self.local_tree.item(selected_item, "text")
+            current_path = self.local_path_var.get()
+            filepath = str(Path(current_path) / filename_display)
+
+            # Check if it's a file (not a directory)
+            if not Path(filepath).is_file():
+                filepath = None
+
+        # If no valid file selected from tree, use dialog
         if not filepath:
-            return
+            filepath = filedialog.askopenfilename()
+            if not filepath:
+                return
 
         filename = Path(filepath).name
 
@@ -1076,7 +1097,12 @@ class FTPClient:
             try:
                 self.ftp.cwd(self.remote_path)
                 listing = []
-                self.ftp.dir(listing.append)
+                try:
+                    # Try LIST -a to include hidden files
+                    self.ftp.dir('-a', listing.append)
+                except:
+                    # Fallback to standard LIST
+                    self.ftp.dir(listing.append)
 
                 for line in listing:
                     try:
