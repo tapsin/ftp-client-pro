@@ -471,7 +471,7 @@ class FTPClient:
         filter_frame.pack(fill="x", pady=5)
         ttk.Label(filter_frame, text="🔍 Filtrele:").pack(side="left", padx=5)
         self.local_filter_var = tk.StringVar()
-        self.local_filter_var.trace("w", self.on_local_filter_change)
+        self.local_filter_var.trace_add("write", self.on_local_filter_change)
         ttk.Entry(filter_frame, textvariable=self.local_filter_var, width=30).pack(side="left", fill="x", expand=True, padx=5)
 
         # Local File List (with columns)
@@ -533,7 +533,7 @@ class FTPClient:
         ftp_filter_frame.pack(fill="x", pady=5)
         ttk.Label(ftp_filter_frame, text="🔍 Filtrele:").pack(side="left", padx=5)
         self.ftp_filter_var = tk.StringVar()
-        self.ftp_filter_var.trace("w", self.on_ftp_filter_change)
+        self.ftp_filter_var.trace_add("write", self.on_ftp_filter_change)
         ttk.Entry(ftp_filter_frame, textvariable=self.ftp_filter_var, width=30).pack(side="left", fill="x", expand=True, padx=5)
 
         # FTP File List
@@ -643,11 +643,11 @@ class FTPClient:
         # Rebuild tree
         self.rebuild_ftp_tree()
 
-    def on_local_filter_change(self, *args):
+    def on_local_filter_change(self, var_name, index, mode):
         self.local_filter = self.local_filter_var.get().lower()
         self.rebuild_local_tree()
 
-    def on_ftp_filter_change(self, *args):
+    def on_ftp_filter_change(self, var_name, index, mode):
         self.ftp_filter = self.ftp_filter_var.get().lower()
         self.rebuild_ftp_tree()
 
