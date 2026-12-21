@@ -5,17 +5,18 @@ import os
 import sys
 import sqlite3
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from datetime import datetime
 import stat
 from collections import deque
 import updater
+from transfers import upload_paths
 import webbrowser
 
-APP_VERSION = "1.0.18"
+APP_VERSION = "1.0.19"
 
 try:
-    from tkinterdnd2 import DND_FILES, ACTION_COPY, Tk as TkDND
+    from tkinterdnd2 import DND_FILES, COPY, REFUSE_DROP, Tk as TkDND
     HAS_DND = True
 except ImportError:
     HAS_DND = False
@@ -166,30 +167,23 @@ class FTPClient:
         self.root = root
         self.root.title(f"FTP Client Pro v{APP_VERSION}")
 
-        # Set window icon using APP_DIR (reliable for bundled exe)
-        # Try owl_icon.ico first (baykus), fallback to icon.ico
-        icon_ico = APP_DIR / "owl_icon.ico"
-        if not icon_ico.exists():
-            icon_ico = APP_DIR / "icon.ico"
-        icon_png = APP_DIR / "icon.png"
+        icon_dir = Path(__file__).parent
+        if sys.platform == "win32":
+            def on_map(event):
+                if event.widget is self.root:
+                    self.root.unbind("<Map>", binding)
+                    self.root.after_idle(self.set_windows_icons, icon_dir / "owl_icon.ico")
 
-        if icon_ico.exists():
-            try:
-                self.root.iconbitmap(default=str(icon_ico))
-            except:
-                pass
-        elif icon_png.exists():
-            try:
-                icon = tk.PhotoImage(file=str(icon_png))
-                self.root.iconphoto(False, icon)
-            except:
-                pass
+            binding = self.root.bind("<Map>", on_map, add="+")
+        else:
+            self.root.iconphoto(True, tk.PhotoImage(file=str(icon_dir / "icon.png")))
 
         self.root.geometry("1400x900")
         self.ftp = None
         self.local_path = Path.home()
         self.remote_path = "/"
         self.transfer_queue = deque()
+        self.upload_busy = False
 
         # For sorting and filtering
         self.local_files_data = []
@@ -208,6 +202,26 @@ class FTPClient:
         self.center_window()
         self.check_for_updates()
         self.setup_tray()
+
+    def set_windows_icons(self, path):
+        # Select both icon sizes explicitly instead of relying on Tk's ICO decoder.
+        import ctypes
+        from ctypes import wintypes
+        user = ctypes.WinDLL("user32", use_last_error=True)
+        user.LoadImageW.argtypes = (wintypes.HINSTANCE, wintypes.LPCWSTR,
+                                    wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT)
+        user.LoadImageW.restype = wintypes.HANDLE
+        user.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user.SendMessageW.restype = wintypes.LPARAM
+        hwnd = int(self.root.wm_frame(), 0)
+        for kind, metric in ((0, 49), (1, 11)):  # ICON_SMALL, ICON_BIG
+            size = user.GetSystemMetrics(metric)
+            icon = user.LoadImageW(None, str(path), 1, size, size, 0x10)
+            if not icon:
+                self.root.iconbitmap(default=str(path))
+                return
+            # The two HICONs stay assigned for the lifetime of the process.
+            user.SendMessageW(hwnd, 0x0080, kind, icon)  # WM_SETICON
 
     def setup_tray(self):
         if not HAS_TRAY:
@@ -256,13 +270,7 @@ class FTPClient:
                 filepaths = result.stdout.strip().split('\n')
                 self.log(f"📋 Clipboard paste: {len(filepaths)} file(s)")
 
-                for filepath in filepaths:
-                    filepath = filepath.strip()
-                    if filepath and Path(filepath).exists() and Path(filepath).is_file():
-                        self.log(f"⬆️ Uploading from clipboard: {Path(filepath).name}")
-                        self.upload_from_path(filepath)
-                    elif filepath:
-                        self.log(f"⚠️ File not found: {filepath}")
+                self.start_upload([p for p in filepaths if p and Path(p).is_file()])
         except subprocess.TimeoutExpired:
             self.log("✗ Clipboard read timeout")
         except Exception as e:
@@ -276,108 +284,53 @@ class FTPClient:
         try:
             # Drop targets only - simpler and more reliable
             self.ftp_tree.drop_target_register(DND_FILES)
-            self.ftp_tree.dnd_bind('<<Drop>>', self.on_drop_to_ftp)
+            self.ftp_tree.dnd_bind("<<DropEnter>>", lambda event: COPY)
+            self.ftp_tree.dnd_bind("<<DropPosition>>", lambda event: COPY)
+            self.ftp_tree.dnd_bind("<<Drop>>", self.on_drop_to_ftp)
             self.log("✓ FTP tree drag-drop registered")
 
             self.local_tree.drop_target_register(DND_FILES)
             self.local_tree.dnd_bind('<<Drop>>', self.on_drop_to_local)
             self.log("✓ Local tree drag-drop registered")
 
-            self.root.drop_target_register(DND_FILES)
-            self.root.dnd_bind('<<Drop>>', self.on_drop_to_window)
-            self.log("✓ Window drag-drop registered")
-        except Exception as e:
-            self.log(f"✗ Drag-drop error: {str(e)}")
+            self.local_tree.drag_source_register(1, DND_FILES)
+            self.local_tree.dnd_bind("<<DragInitCmd>>", self.start_local_drag)
+        except tk.TclError as exc:
+            self.log(f"Sürükle-bırak başlatılamadı: {exc}")
+
+    def selected_local_paths(self):
+        paths = []
+        for row in self.local_tree.selection():
+            name = self.local_tree.item(row, "text").partition(" ")[2]
+            if name and name not in (".", ".."):
+                paths.append(self.local_path / name)
+        return paths
+
+    def start_local_drag(self, event):
+        paths = self.selected_local_paths()
+        if not paths:
+            return ()
+        return COPY, DND_FILES, tuple(p.as_posix() for p in paths)
 
     def on_drop_to_ftp(self, event):
+        if not self.ftp or self.upload_busy:
+            self.log("Önce FTP bağlantısını ve devam eden yüklemeyi kontrol edin.")
+            return REFUSE_DROP
         try:
-            # Files dropped to FTP tree = upload (from desktop to FTP server)
-            if not self.ftp:
-                messagebox.showwarning("Uyarı", "FTP'ye bağlanmadınız")
-                return
-
-            self.log(f"📥 Drop event: {event.data}")
-            files = self.parse_drop_files(event.data)
-            self.log(f"📥 Parsed files: {files}")
-
-            for filepath in files:
-                if Path(filepath).exists() and Path(filepath).is_file():
-                    self.log(f"⬆️ Uploading: {filepath}")
-                    self.upload_from_path(filepath)
-        except Exception as e:
-            self.log(f"✗ Drop error: {str(e)}")
+            paths = self.root.tk.splitlist(event.data)
+        except tk.TclError:
+            return REFUSE_DROP
+        if not paths or not all(Path(p).is_absolute() and Path(p).name for p in paths):
+            return REFUSE_DROP
+        self.start_upload(paths)
+        return COPY
 
     def on_drop_to_local(self, event):
-        try:
-            # Files dropped to local tree = navigate or show info
-            self.log(f"📂 Local drop: {event.data}")
-            files = self.parse_drop_files(event.data)
-            if files:
-                filepath = files[0]
-                if Path(filepath).exists():
-                    if Path(filepath).is_dir():
-                        self.navigate_local(filepath)
-                    else:
-                        self.log(f"📄 Dosya: {Path(filepath).name}")
-        except Exception as e:
-            self.log(f"✗ Local drop error: {str(e)}")
-
-    def on_drop_to_window(self, event):
-        try:
-            # Files dropped anywhere = auto-upload to FTP
-            if not self.ftp:
-                self.log("⚠️ FTP'ye bağlanmadınız")
-                return
-
-            self.log(f"📥 Window drop: {event.data}")
-            files = self.parse_drop_files(event.data)
-            self.log(f"📥 Parsed: {files}")
-
-            for filepath in files:
-                if Path(filepath).exists() and Path(filepath).is_file():
-                    self.log(f"⬆️ Auto-upload: {filepath}")
-                    self.upload_from_path(filepath)
-        except Exception as e:
-            self.log(f"✗ Window drop error: {str(e)}")
-
-    def parse_drop_files(self, data):
-        # Parse dropped files from tkinterdnd2 format
-        files = []
-        if not data:
-            return files
-
-        if isinstance(data, str):
-            # Windows format: {file1} {file2} or file1 file2 or file1\nfile2
-            # Try to handle various formats
-            data_str = str(data).strip()
-
-            # Handle brace format: {file1} {file2}
-            if '{' in data_str:
-                import re
-                files = re.findall(r'\{([^}]+)\}', data_str)
-            # Handle space-separated with quotes
-            elif '"' in data_str:
-                import shlex
-                try:
-                    files = shlex.split(data_str)
-                except:
-                    files = [data_str]
-            # Handle newline-separated
-            elif '\n' in data_str or '\r' in data_str:
-                files = [f.strip() for f in data_str.split('\n') if f.strip()]
-            # Handle space-separated
-            else:
-                files = [f.strip() for f in data_str.split() if f.strip()]
-
-        # Validate files exist
-        return [f for f in files if f]
-
-    def upload_from_path(self, filepath):
-        path = Path(filepath)
-        if not path.exists() or not path.is_file():
-            return
-
-        self.check_remote_conflict(path.name, str(path))
+        paths = self.root.tk.splitlist(event.data)
+        if paths and Path(paths[0]).is_dir():
+            self.navigate_local(paths[0])
+            return COPY
+        return REFUSE_DROP
 
     def center_window(self):
         self.root.update_idletasks()
@@ -990,7 +943,7 @@ class FTPClient:
             return
 
         menu = tk.Menu(self.root, tearoff=0)
-        menu.add_command(label="📤 Yükle", command=lambda: self.upload_selected_local())
+        menu.add_command(label="📤 Yükle", command=lambda: self.upload())
         menu.add_separator()
         menu.add_command(label="🔍 Özellikler", command=lambda: self.show_properties(True))
 
@@ -998,30 +951,6 @@ class FTPClient:
             menu.tk_popup(event.x_root, event.y_root)
         finally:
             menu.grab_release()
-
-    def upload_selected_local(self):
-        if not self.ftp:
-            messagebox.showwarning("Uyarı", "FTP'ye bağlanmadınız")
-            return
-
-        selected_item = self.local_tree.selection()
-        if not selected_item:
-            messagebox.showwarning("Uyarı", "Dosya seçiniz")
-            return
-
-        filename_display = self.local_tree.item(selected_item, "text")
-        filename_clean = filename_display.replace("📁 ", "").replace("📄 ", "").strip()
-        current_path = self.local_path_var.get()
-        filepath = str(Path(current_path) / filename_clean)
-
-        if not Path(filepath).exists():
-            messagebox.showerror("Hata", "Dosya bulunamadı")
-            return
-
-        filename = Path(filepath).name
-
-        # Check for conflicts
-        self.check_remote_conflict(filename, filepath)
 
     def navigate_local(self, path):
         try:
@@ -1057,7 +986,8 @@ class FTPClient:
 
         try:
             self.ftp.cwd(self.ftp_path_var.get())
-            self.remote_path = self.ftp_path_var.get()
+            self.remote_path = self.ftp.pwd()
+            self.ftp_path_var.set(self.remote_path)
 
             try:
                 listing = []
@@ -1321,111 +1251,87 @@ class FTPClient:
 
     def upload(self):
         if not self.ftp:
-            messagebox.showwarning("Uyarı", "FTP'ye bağlanmadınız")
+            messagebox.showwarning("Uyarı", "FTP bağlantısı yok.")
             return
+        paths = self.selected_local_paths()
+        if not paths and not self.local_tree.selection():
+            paths = filedialog.askopenfilenames()
+        self.start_upload(paths)
 
-        # Try to get selected file from local tree first
-        selected_item = self.local_tree.selection()
-        filepath = None
+    def start_upload(self, paths):
+        if not paths or self.upload_busy or not self.ftp:
+            return
+        self.upload_busy = True
+        ftp, destination = self.ftp, self.remote_path
+        self.root.after_idle(self.run_upload, ftp, destination, paths)
 
-        if selected_item:
-            # Get selected file from tree
-            filename_display = self.local_tree.item(selected_item, "text")
-            # Remove emoji prefixes
-            filename_clean = filename_display.replace("📁 ", "").replace("📄 ", "")
-            current_path = self.local_path_var.get()
-            filepath = str(Path(current_path) / filename_clean)
+    def run_upload(self, ftp, destination, paths):
+        # Keep other UI commands off this control connection during the batch.
+        progress = tk.Toplevel(self.root)
+        progress.title("FTP yüklemesi")
+        progress.transient(self.root)
+        label = ttk.Label(progress, text="Yükleme başlıyor…", padding=16)
+        label.pack()
+        cancelled = Event()
+        progress.protocol("WM_DELETE_WINDOW", cancelled.set)
+        ttk.Button(progress, text="İptal", command=cancelled.set).pack(pady=8)
+        progress.grab_set()
 
-            # Check if it's a file (not a directory)
-            if not Path(filepath).is_file():
-                filepath = None
+        def confirm(path, target, facts):
+            ready = Event()
+            decision = []
 
-        # If no valid file selected from tree, use dialog
-        if not filepath:
-            filepath = filedialog.askopenfilename()
-            if not filepath:
-                return
-
-        filename = Path(filepath).name
-
-        # Check for conflicts
-        self.check_remote_conflict(filename, filepath)
-
-    def check_remote_conflict(self, filename, filepath):
-        def do_check():
-            try:
-                self.ftp.cwd(self.remote_path)
-                listing = []
+            def ask():
                 try:
-                    # Try LIST -a to include hidden files
-                    self.ftp.dir('-a', listing.append)
-                except:
-                    # Fallback to standard LIST
-                    self.ftp.dir(listing.append)
+                    stat = path.stat()
+                    dialog = ConflictDialog(progress, [dict(
+                        name=target, local_size=str(stat.st_size),
+                        local_date=datetime.fromtimestamp(stat.st_mtime).strftime("%d.%m.%Y %H:%M"),
+                        remote_size=facts.get("size", "?"), remote_date=facts.get("modify", "?"))])
+                    progress.wait_window(dialog.dialog)
+                    if dialog.result is False:
+                        cancelled.set()
+                    decision.append(bool(dialog.result and target in dialog.result))
+                finally:
+                    progress.grab_set()
+                    ready.set()
 
-                for line in listing:
-                    try:
-                        parts = line.split()
-                        if len(parts) >= 9:
-                            remote_filename = ' '.join(parts[8:])
-                            if remote_filename == filename:
-                                # File exists, show conflict dialog
-                                local_stat = Path(filepath).stat()
-                                local_size = f"{local_stat.st_size / 1024:.1f} KB"
-                                local_date = datetime.fromtimestamp(local_stat.st_mtime).strftime("%d.%m.%Y %H:%M")
+            self.root.after(0, ask)
+            ready.wait()
+            if cancelled.is_set():
+                raise InterruptedError
+            return decision[0]
 
-                                remote_size = f"{int(parts[4]) / 1024:.1f} KB" if parts[4].isdigit() else parts[4]
-                                remote_date = f"{parts[6]}.{parts[5]} {parts[7]}"
+        def show_status(message):
+            label.config(text=message)
+            self.log(message)
+            self.add_to_queue(message)
 
-                                conflicts = [{
-                                    'name': filename,
-                                    'local_size': local_size,
-                                    'remote_size': remote_size,
-                                    'local_date': local_date,
-                                    'remote_date': remote_date
-                                }]
+        def report(message):
+            if cancelled.is_set():
+                raise InterruptedError
+            self.root.after(0, show_status, message)
 
-                                dialog = ConflictDialog(self.root, conflicts)
-                                self.root.wait_window(dialog.dialog)
-
-                                if dialog.result is False:
-                                    self.log(f"⏹️ İptal: {filename}")
-                                    return
-                                elif dialog.result is None:
-                                    self.log(f"⏭️ Atlandı: {filename}")
-                                    return
-                                elif filename in dialog.result:
-                                    self.do_upload(filepath, filename)
-                                return
-                    except:
-                        pass
-
-                # No conflict found, upload
-                self.do_upload(filepath, filename)
-            except Exception as e:
-                self.log(f"✗ Hata: {str(e)}")
-
-        Thread(target=do_check, daemon=True).start()
-
-    def do_upload(self, filepath, filename):
-        self.add_to_queue(f"⬆️ Yükle: {filename}")
-
-        def do_upload_task():
-            try:
-                self.ftp.cwd(self.remote_path)
-                with open(filepath, 'rb') as f:
-                    self.ftp.storbinary(f'STOR {filename}', f)
-                self.progress_var.set(100)
-                self.log(f"✓ Yüklendi: {filename}")
-                self.add_to_queue(f"✓ Tamamlandı: {filename}")
+        def finish(error):
+            self.upload_busy = False
+            progress.destroy()
+            if error:
+                messagebox.showerror("Yükleme hatası", error)
+            if self.ftp is ftp:
                 self.refresh_ftp_files()
-            except Exception as e:
-                self.log(f"✗ Hata: {str(e)}")
-                messagebox.showerror("Hata", f"Yükleme hatası: {str(e)}")
-            finally:
-                self.progress_var.set(0)
 
-        Thread(target=do_upload_task, daemon=True).start()
+        def worker():
+            error = None
+            try:
+                upload_paths(ftp, destination, paths, confirm, report)
+            except InterruptedError:
+                self.root.after(0, self.log, "Yükleme iptal edildi.")
+            except Exception as exc:
+                error = str(exc)
+            finally:
+                self.root.after(0, finish, error)
+
+        Thread(target=worker, daemon=True).start()
 
     def delete_remote(self):
         if not self.ftp:
