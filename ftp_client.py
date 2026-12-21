@@ -734,17 +734,33 @@ class FTPClient:
                 messagebox.showerror("Hata", "İndirme başarısız oldu")
                 return
 
+            # Copy icon files to temp dir
+            app_dir = Path(__file__).parent if not getattr(sys, 'frozen', False) else Path(sys.executable).parent
+            icon_files = ["icon.ico", "icon.png", "ilrehberim-icon.png", "ilrehberim-icon250x250.png"]
+            for icon_file in icon_files:
+                src = app_dir / icon_file
+                if src.exists():
+                    shutil.copy2(str(src), str(temp_dir / icon_file))
+
             # Create update script
             script_path = temp_dir / "update.bat"
             current_exe = Path(sys.executable) if getattr(sys, 'frozen', False) else Path(__file__).parent / "ftp_client.exe"
+            current_app_dir = current_exe.parent
 
             script_content = f"""@echo off
 timeout /t 2 /nobreak
 taskkill /IM ftp_client.exe /F 2>nul
-timeout /t 1 /nobreak
-copy "{temp_exe}" "{current_exe}" /Y
-start "" "{current_exe}"
-rmdir /s /q "{temp_dir}"
+timeout /t 2 /nobreak
+copy "{temp_exe}" "{current_exe}" /Y >nul 2>&1
+copy "{temp_dir / 'icon.ico'}" "{current_app_dir / 'icon.ico'}" /Y >nul 2>&1
+copy "{temp_dir / 'icon.png'}" "{current_app_dir / 'icon.png'}" /Y >nul 2>&1
+copy "{temp_dir / 'ilrehberim-icon.png'}" "{current_app_dir / 'ilrehberim-icon.png'}" /Y >nul 2>&1
+copy "{temp_dir / 'ilrehberim-icon250x250.png'}" "{current_app_dir / 'ilrehberim-icon250x250.png'}" /Y >nul 2>&1
+timeout /t 2 /nobreak
+cd /d "{current_app_dir}"
+start "" ftp_client.exe
+timeout /t 3 /nobreak
+rmdir /s /q "{temp_dir}" >nul 2>&1
 """
 
             script_path.write_text(script_content)
