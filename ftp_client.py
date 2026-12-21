@@ -751,10 +751,11 @@ class FTPClient:
             # Show progress
             messagebox.showinfo("Güncelleme", "Güncelleme tamamlandı. Uygulama yeniden başlatılacak...")
 
-            # Close current app first
-            self.root.quit()
+            # Close GUI first (don't quit process yet)
+            self.root.withdraw()
+            self.root.destroy()
 
-            # Wait a bit for app to close
+            # Start update in separate thread
             Thread(target=self.perform_update, args=(temp_exe, temp_dir, current_exe, current_app_dir), daemon=False).start()
 
         except Exception as e:
@@ -763,32 +764,26 @@ class FTPClient:
     def perform_update(self, temp_exe, temp_dir, current_exe, current_app_dir):
         try:
             import time
-            import psutil
 
-            # Wait for all ftp_client processes to fully close
-            for _ in range(10):
-                try:
-                    for proc in psutil.process_iter(['name']):
-                        if proc.info['name'] == 'ftp_client.exe':
-                            proc.kill()
-                except:
-                    pass
+            # Wait for file handles to release
+            time.sleep(3)
+
+            # Kill any remaining ftp_client processes
+            for _ in range(5):
+                os.system("taskkill /IM ftp_client.exe /F 2>nul")
                 time.sleep(1)
 
-            # Extra wait to ensure file handles are released
-            time.sleep(2)
-
-            # Copy new exe
+            # Copy new exe with retries
             max_retries = 5
             for attempt in range(max_retries):
                 try:
                     shutil.copy2(str(temp_exe), str(current_exe))
                     break
-                except Exception as e:
+                except:
                     if attempt < max_retries - 1:
                         time.sleep(1)
                     else:
-                        raise
+                        pass
 
             # Copy icon files
             icon_files = ["icon.ico", "icon.png", "ilrehberim-icon.png", "ilrehberim-icon250x250.png"]
@@ -796,24 +791,33 @@ class FTPClient:
                 src = temp_dir / icon_file
                 dst = current_app_dir / icon_file
                 if src.exists():
-                    shutil.copy2(str(src), str(dst))
+                    try:
+                        shutil.copy2(str(src), str(dst))
+                    except:
+                        pass
 
             time.sleep(1)
 
-            # Start new exe with proper cwd
+            # Start new exe with proper cwd and environment
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             subprocess.Popen(
                 str(current_exe),
                 cwd=str(current_app_dir),
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+                startupinfo=startupinfo
             )
 
-            time.sleep(2)
-
             # Cleanup temp dir
+            time.sleep(1)
             shutil.rmtree(str(temp_dir), ignore_errors=True)
 
-        except Exception as e:
-            pass
+            # Exit current process
+            import sys
+            sys.exit(0)
+
+        except:
+            import sys
+            sys.exit(1)
 
     def log(self, message):
         self.log_text.config(state="normal")
