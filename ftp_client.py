@@ -729,10 +729,10 @@ class FTPClient:
                 f"Otomatik güncelle ve yeniden başlat?"
             )
             if result:
-                # Run download_and_update in main process (not thread) to avoid Tkinter/thread issues
-                self.download_and_update(download_url)
-        except:
-            pass
+                # Schedule download_and_update in main thread after messagebox closes
+                self.root.after(100, self.download_and_update, download_url)
+        except Exception as e:
+            messagebox.showerror("Hata", f"Güncelleme başlatma hatası: {str(e)}")
 
     def download_and_update(self, download_url):
         import time
