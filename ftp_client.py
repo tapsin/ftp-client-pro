@@ -797,10 +797,10 @@ class FTPClient:
 
             # Kill any remaining ftp_client processes
             write_log("Killing existing processes...")
-            for i in range(5):
-                os.system("taskkill /IM ftp_client.exe /F 2>nul")
-                write_log(f"Kill attempt {i+1}")
-                time.sleep(1)
+            for i in range(10):
+                result = os.system("taskkill /IM ftp_client.exe /F /T 2>nul")
+                write_log(f"Kill attempt {i+1}: result={result}")
+                time.sleep(2)
 
             # Copy new exe with retries
             write_log(f"Copying exe: {temp_exe} -> {current_exe}")
