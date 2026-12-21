@@ -816,11 +816,12 @@ class FTPClient:
             subprocess.Popen(
                 str(current_exe),
                 cwd=str(current_app_dir),
-                startupinfo=startupinfo
+                startupinfo=startupinfo,
+                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
             )
 
             # Cleanup temp dir
-            time.sleep(1)
+            time.sleep(2)
             shutil.rmtree(str(temp_dir), ignore_errors=True)
 
             # Exit current process
