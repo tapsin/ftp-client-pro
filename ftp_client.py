@@ -170,12 +170,13 @@ class FTPClient:
         self.root = root
         self.root.title("FTP Client Pro")
 
-        icon_ico = Path(__file__).parent / "icon.ico"
-        icon_png = Path(__file__).parent / "icon.png"
+        # Set window icon using APP_DIR (reliable for bundled exe)
+        icon_ico = APP_DIR / "icon.ico"
+        icon_png = APP_DIR / "icon.png"
 
         if icon_ico.exists():
             try:
-                self.root.iconbitmap(str(icon_ico))
+                self.root.iconbitmap(default=str(icon_ico))
             except:
                 pass
         elif icon_png.exists():
