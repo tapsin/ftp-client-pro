@@ -16,7 +16,7 @@ import shutil
 import tempfile
 import subprocess
 
-APP_VERSION = "1.0.15"
+APP_VERSION = "1.0.16"
 
 try:
     from tkinterdnd2 import DND_FILES, ACTION_COPY, Tk as TkDND
