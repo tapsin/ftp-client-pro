@@ -9,6 +9,11 @@ from threading import Thread
 from datetime import datetime
 import stat
 from collections import deque
+import json
+import urllib.request
+import webbrowser
+
+APP_VERSION = "1.0.4"
 
 try:
     from tkinterdnd2 import DND_FILES, ACTION_COPY, Tk as TkDND
@@ -198,6 +203,7 @@ class FTPClient:
         self.setup_drag_drop()
         self.setup_keyboard_shortcuts()
         self.center_window()
+        self.check_for_updates()
         self.setup_tray()
 
     def setup_tray(self):
@@ -679,6 +685,37 @@ class FTPClient:
             if self.ftp_filter and self.ftp_filter not in name.lower():
                 continue
             self.ftp_tree.insert("", "end", text=name, values=(item[1], item[2], item[3]))
+
+    def check_for_updates(self):
+        def check():
+            try:
+                url = "https://api.github.com/repos/tapsin/ftp-client-pro/releases/latest"
+                with urllib.request.urlopen(url, timeout=5) as response:
+                    data = json.loads(response.read().decode())
+                    latest_version = data.get('tag_name', '').replace('v', '')
+
+                    if latest_version and latest_version > APP_VERSION:
+                        download_url = data.get('assets', [{}])[0].get('browser_download_url', '')
+                        if download_url:
+                            self.on_update_available(latest_version, download_url, data.get('html_url', ''))
+            except:
+                pass
+
+        # Check in background
+        Thread(target=check, daemon=True).start()
+
+    def on_update_available(self, new_version, download_url, release_url):
+        try:
+            result = messagebox.askyesno(
+                "Yeni Version Mevcut",
+                f"FTP Client Pro {new_version} versiyonu mevcut.\n\n"
+                f"Şu anda: v{APP_VERSION}\n\n"
+                f"Şimdi indir?"
+            )
+            if result:
+                webbrowser.open(release_url)
+        except:
+            pass
 
     def log(self, message):
         self.log_text.config(state="normal")
