@@ -735,91 +735,130 @@ class FTPClient:
             pass
 
     def download_and_update(self, download_url):
+        import time
+        log_file = Path.home() / "ftp_update.log"
+
+        def write_log(msg):
+            try:
+                with open(log_file, 'a', encoding='utf-8') as f:
+                    f.write(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n")
+            except:
+                pass
+
         try:
-            import time
+            write_log("=== UPDATE START ===")
+            write_log(f"Download URL: {download_url}")
             temp_dir = Path(tempfile.gettempdir()) / "ftp_client_update"
             temp_dir.mkdir(exist_ok=True)
             temp_exe = temp_dir / "ftp_client_new.exe"
+            write_log(f"Temp dir: {temp_dir}")
 
             # Download new EXE
+            write_log("Downloading new version...")
             messagebox.showinfo("Güncelleme", "Yeni version indiriliyor...")
             urllib.request.urlretrieve(download_url, str(temp_exe))
+            write_log(f"Download completed. File exists: {temp_exe.exists()}")
 
             if not temp_exe.exists():
+                write_log("ERROR: Download failed")
                 messagebox.showerror("Hata", "İndirme başarısız oldu")
                 return
 
             # Download icon files from release
             icon_files = ["icon.ico", "icon.png", "ilrehberim-icon.png", "ilrehberim-icon250x250.png"]
             release_base = download_url.rsplit('/', 1)[0]
+            write_log(f"Downloading icons from: {release_base}")
             for icon_file in icon_files:
                 try:
                     icon_url = f"{release_base}/{icon_file}"
                     urllib.request.urlretrieve(icon_url, str(temp_dir / icon_file))
-                except:
-                    pass
+                    write_log(f"Icon downloaded: {icon_file}")
+                except Exception as e:
+                    write_log(f"Icon download failed: {icon_file} - {str(e)}")
 
             # Get app directory
             current_exe = Path(sys.executable) if getattr(sys, 'frozen', False) else Path(__file__).parent / "ftp_client.exe"
             current_app_dir = current_exe.parent
+            write_log(f"Current exe: {current_exe}")
+            write_log(f"App dir: {current_app_dir}")
 
             # Show progress
             messagebox.showinfo("Güncelleme", "Güncelleme tamamlandı. Uygulama yeniden başlatılacak...")
+            write_log("Restart dialog shown")
 
             # Close GUI
             self.root.withdraw()
             self.root.destroy()
+            write_log("GUI closed")
 
-            # Perform update in main process (not thread)
+            # Perform update in main process
             time.sleep(3)
+            write_log("After 3-second wait")
 
             # Kill any remaining ftp_client processes
-            for _ in range(5):
+            write_log("Killing existing processes...")
+            for i in range(5):
                 os.system("taskkill /IM ftp_client.exe /F 2>nul")
+                write_log(f"Kill attempt {i+1}")
                 time.sleep(1)
 
             # Copy new exe with retries
+            write_log(f"Copying exe: {temp_exe} -> {current_exe}")
             max_retries = 5
             for attempt in range(max_retries):
                 try:
                     shutil.copy2(str(temp_exe), str(current_exe))
+                    write_log(f"Exe copied successfully (attempt {attempt+1})")
                     break
-                except:
+                except Exception as e:
+                    write_log(f"Copy failed (attempt {attempt+1}): {str(e)}")
                     if attempt < max_retries - 1:
                         time.sleep(1)
 
             # Copy icon files
+            write_log("Copying icon files...")
             for icon_file in icon_files:
                 src = temp_dir / icon_file
                 dst = current_app_dir / icon_file
                 if src.exists():
                     try:
                         shutil.copy2(str(src), str(dst))
-                    except:
-                        pass
+                        write_log(f"Icon copied: {icon_file}")
+                    except Exception as e:
+                        write_log(f"Icon copy failed: {icon_file} - {str(e)}")
 
             time.sleep(1)
+            write_log("Starting new exe...")
 
             # Start new exe with proper cwd and environment
             startupinfo = subprocess.STARTUPINFO()
             startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            subprocess.Popen(
+            proc = subprocess.Popen(
                 str(current_exe),
                 cwd=str(current_app_dir),
                 startupinfo=startupinfo,
                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
             )
+            write_log(f"New process started: PID={proc.pid}")
 
             # Cleanup temp dir
             time.sleep(2)
             shutil.rmtree(str(temp_dir), ignore_errors=True)
+            write_log("Temp dir cleaned")
+            write_log("=== UPDATE SUCCESS ===")
 
-            # Exit current process
-            import sys
-            sys.exit(0)
+            # Exit using os._exit to bypass Tkinter
+            import os as os_module
+            os_module._exit(0)
 
         except Exception as e:
-            messagebox.showerror("Hata", f"Güncelleme sırasında hata: {str(e)}")
+            write_log(f"ERROR: {str(e)}")
+            import traceback
+            write_log(f"Traceback: {traceback.format_exc()}")
+            try:
+                messagebox.showerror("Hata", f"Güncelleme hatası: {str(e)}\n\nLog: {log_file}")
+            except:
+                pass
 
     def perform_update(self, temp_exe, temp_dir, current_exe, current_app_dir):
         try:
