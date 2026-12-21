@@ -734,6 +734,16 @@ class FTPClient:
                 messagebox.showerror("Hata", "İndirme başarısız oldu")
                 return
 
+            # Download icon files from release
+            icon_files = ["icon.ico", "icon.png", "ilrehberim-icon.png", "ilrehberim-icon250x250.png"]
+            release_base = download_url.rsplit('/', 1)[0]
+            for icon_file in icon_files:
+                try:
+                    icon_url = f"{release_base}/{icon_file}"
+                    urllib.request.urlretrieve(icon_url, str(temp_dir / icon_file))
+                except:
+                    pass
+
             # Get app directory
             current_exe = Path(sys.executable) if getattr(sys, 'frozen', False) else Path(__file__).parent / "ftp_client.exe"
             current_app_dir = current_exe.parent
