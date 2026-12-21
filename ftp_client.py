@@ -168,7 +168,7 @@ class ConflictDialog:
 class FTPClient:
     def __init__(self, root):
         self.root = root
-        self.root.title("FTP Client Pro")
+        self.root.title(f"FTP Client Pro v{APP_VERSION}")
 
         # Set window icon using APP_DIR (reliable for bundled exe)
         # Try owl_icon.ico first (baykus), fallback to icon.ico
