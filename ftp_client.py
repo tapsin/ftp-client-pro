@@ -711,7 +711,8 @@ class FTPClient:
                     if latest_version and parse_version(latest_version) > parse_version(APP_VERSION):
                         download_url = data.get('assets', [{}])[0].get('browser_download_url', '')
                         if download_url:
-                            self.on_update_available(latest_version, download_url, data.get('html_url', ''))
+                            # Schedule GUI update in main thread
+                            self.root.after(0, self.on_update_available, latest_version, download_url, data.get('html_url', ''))
             except Exception as e:
                 # Silent fail but log error for debugging
                 pass
@@ -728,7 +729,8 @@ class FTPClient:
                 f"Otomatik güncelle ve yeniden başlat?"
             )
             if result:
-                Thread(target=self.download_and_update, args=(download_url,), daemon=False).start()
+                # Run download_and_update in main process (not thread) to avoid Tkinter/thread issues
+                self.download_and_update(download_url)
         except:
             pass
 
