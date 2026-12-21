@@ -734,6 +734,7 @@ class FTPClient:
 
     def download_and_update(self, download_url):
         try:
+            import time
             temp_dir = Path(tempfile.gettempdir()) / "ftp_client_update"
             temp_dir.mkdir(exist_ok=True)
             temp_exe = temp_dir / "ftp_client_new.exe"
@@ -763,12 +764,57 @@ class FTPClient:
             # Show progress
             messagebox.showinfo("Güncelleme", "Güncelleme tamamlandı. Uygulama yeniden başlatılacak...")
 
-            # Close GUI first (don't quit process yet)
+            # Close GUI
             self.root.withdraw()
             self.root.destroy()
 
-            # Start update in separate thread
-            Thread(target=self.perform_update, args=(temp_exe, temp_dir, current_exe, current_app_dir), daemon=False).start()
+            # Perform update in main process (not thread)
+            time.sleep(3)
+
+            # Kill any remaining ftp_client processes
+            for _ in range(5):
+                os.system("taskkill /IM ftp_client.exe /F 2>nul")
+                time.sleep(1)
+
+            # Copy new exe with retries
+            max_retries = 5
+            for attempt in range(max_retries):
+                try:
+                    shutil.copy2(str(temp_exe), str(current_exe))
+                    break
+                except:
+                    if attempt < max_retries - 1:
+                        time.sleep(1)
+
+            # Copy icon files
+            for icon_file in icon_files:
+                src = temp_dir / icon_file
+                dst = current_app_dir / icon_file
+                if src.exists():
+                    try:
+                        shutil.copy2(str(src), str(dst))
+                    except:
+                        pass
+
+            time.sleep(1)
+
+            # Start new exe with proper cwd and environment
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            subprocess.Popen(
+                str(current_exe),
+                cwd=str(current_app_dir),
+                startupinfo=startupinfo,
+                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+            )
+
+            # Cleanup temp dir
+            time.sleep(2)
+            shutil.rmtree(str(temp_dir), ignore_errors=True)
+
+            # Exit current process
+            import sys
+            sys.exit(0)
 
         except Exception as e:
             messagebox.showerror("Hata", f"Güncelleme sırasında hata: {str(e)}")
