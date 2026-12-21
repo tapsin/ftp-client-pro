@@ -182,6 +182,17 @@ class FTPClient:
         self.local_path = Path.home()
         self.remote_path = "/"
         self.transfer_queue = deque()
+
+        # For sorting and filtering
+        self.local_files_data = []
+        self.ftp_files_data = []
+        self.local_sort_column = "#0"
+        self.local_sort_reverse = False
+        self.ftp_sort_column = "#0"
+        self.ftp_sort_reverse = False
+        self.local_filter = ""
+        self.ftp_filter = ""
+
         self.init_db()
         self.setup_ui()
         self.setup_drag_drop()
@@ -455,6 +466,14 @@ class FTPClient:
         self.local_path_entry.pack(side="left", fill="x", expand=True, padx=5)
         self.local_path_entry.bind("<Return>", lambda e: self.navigate_local(self.local_path_var.get()))
 
+        # Local Filter
+        filter_frame = ttk.Frame(left_frame)
+        filter_frame.pack(fill="x", pady=5)
+        ttk.Label(filter_frame, text="🔍 Filtrele:").pack(side="left", padx=5)
+        self.local_filter_var = tk.StringVar()
+        self.local_filter_var.trace("w", self.on_local_filter_change)
+        ttk.Entry(filter_frame, textvariable=self.local_filter_var, width=30).pack(side="left", fill="x", expand=True, padx=5)
+
         # Local File List (with columns)
         list_frame = ttk.Frame(left_frame)
         list_frame.pack(fill="both", expand=True, pady=5)
@@ -475,6 +494,12 @@ class FTPClient:
 
         self.local_tree.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+
+        # Bind heading clicks for sorting
+        self.local_tree.heading("#0", command=lambda: self.sort_local_tree("#0"))
+        self.local_tree.heading("Size", command=lambda: self.sort_local_tree("Size"))
+        self.local_tree.heading("Modified", command=lambda: self.sort_local_tree("Modified"))
+        self.local_tree.heading("Perms", command=lambda: self.sort_local_tree("Perms"))
 
         self.local_tree.bind("<Double-1>", self.on_local_double_click)
         self.local_tree.bind("<Button-3>", self.on_local_right_click)
@@ -503,6 +528,14 @@ class FTPClient:
         self.ftp_path_entry.pack(side="left", fill="x", expand=True, padx=5)
         self.ftp_path_entry.bind("<Return>", lambda e: self.navigate_ftp(self.ftp_path_var.get()))
 
+        # FTP Filter
+        ftp_filter_frame = ttk.Frame(right_frame)
+        ftp_filter_frame.pack(fill="x", pady=5)
+        ttk.Label(ftp_filter_frame, text="🔍 Filtrele:").pack(side="left", padx=5)
+        self.ftp_filter_var = tk.StringVar()
+        self.ftp_filter_var.trace("w", self.on_ftp_filter_change)
+        ttk.Entry(ftp_filter_frame, textvariable=self.ftp_filter_var, width=30).pack(side="left", fill="x", expand=True, padx=5)
+
         # FTP File List
         ftp_list_frame = ttk.Frame(right_frame)
         ftp_list_frame.pack(fill="both", expand=True, pady=5)
@@ -523,6 +556,12 @@ class FTPClient:
 
         self.ftp_tree.pack(side="left", fill="both", expand=True)
         ftp_scrollbar.pack(side="right", fill="y")
+
+        # Bind heading clicks for sorting
+        self.ftp_tree.heading("#0", command=lambda: self.sort_ftp_tree("#0"))
+        self.ftp_tree.heading("Size", command=lambda: self.sort_ftp_tree("Size"))
+        self.ftp_tree.heading("Modified", command=lambda: self.sort_ftp_tree("Modified"))
+        self.ftp_tree.heading("Perms", command=lambda: self.sort_ftp_tree("Perms"))
 
         self.ftp_tree.bind("<Double-1>", self.on_ftp_double_click)
         self.ftp_tree.bind("<Button-3>", self.on_ftp_right_click)
@@ -553,6 +592,93 @@ class FTPClient:
         # Refresh local files
         self.refresh_local_files()
         self.load_connections()
+
+    def sort_local_tree(self, col):
+        # Toggle sort direction
+        if self.local_sort_column == col:
+            self.local_sort_reverse = not self.local_sort_reverse
+        else:
+            self.local_sort_column = col
+            self.local_sort_reverse = False
+
+        # Sort data
+        if col == "#0":
+            # Sort by filename (index 0)
+            self.local_files_data.sort(key=lambda x: x[0].lower().replace("📁 ", "").replace("📄 ", ""), reverse=self.local_sort_reverse)
+        elif col == "Size":
+            # Sort by size (index 1) - special handling for empty size
+            self.local_files_data.sort(key=lambda x: (x[1] == "", x[1]), reverse=self.local_sort_reverse)
+        elif col == "Modified":
+            # Sort by modified date (index 2)
+            self.local_files_data.sort(key=lambda x: x[2], reverse=self.local_sort_reverse)
+        elif col == "Perms":
+            # Sort by permissions (index 3)
+            self.local_files_data.sort(key=lambda x: x[3], reverse=self.local_sort_reverse)
+
+        # Rebuild tree
+        self.rebuild_local_tree()
+
+    def sort_ftp_tree(self, col):
+        # Toggle sort direction
+        if self.ftp_sort_column == col:
+            self.ftp_sort_reverse = not self.ftp_sort_reverse
+        else:
+            self.ftp_sort_column = col
+            self.ftp_sort_reverse = False
+
+        # Sort data
+        if col == "#0":
+            # Sort by filename (index 0)
+            self.ftp_files_data.sort(key=lambda x: x[0].lower().replace("📁 ", "").replace("📄 ", ""), reverse=self.ftp_sort_reverse)
+        elif col == "Size":
+            # Sort by size (index 1) - special handling for empty size
+            self.ftp_files_data.sort(key=lambda x: (x[1] == "", x[1]), reverse=self.ftp_sort_reverse)
+        elif col == "Modified":
+            # Sort by modified date (index 2)
+            self.ftp_files_data.sort(key=lambda x: x[2], reverse=self.ftp_sort_reverse)
+        elif col == "Perms":
+            # Sort by permissions (index 3)
+            self.ftp_files_data.sort(key=lambda x: x[3], reverse=self.ftp_sort_reverse)
+
+        # Rebuild tree
+        self.rebuild_ftp_tree()
+
+    def on_local_filter_change(self, *args):
+        self.local_filter = self.local_filter_var.get().lower()
+        self.rebuild_local_tree()
+
+    def on_ftp_filter_change(self, *args):
+        self.ftp_filter = self.ftp_filter_var.get().lower()
+        self.rebuild_ftp_tree()
+
+    def rebuild_local_tree(self):
+        self.local_tree.delete(*self.local_tree.get_children())
+
+        # Always add parent directory ".."
+        self.local_tree.insert("", "end", text="📁 ..", values=("", "", ""))
+
+        # Filter and display
+        for item in self.local_files_data:
+            name = item[0]
+            # Check if name matches filter
+            if self.local_filter and self.local_filter not in name.lower():
+                continue
+            self.local_tree.insert("", "end", text=name, values=(item[1], item[2], item[3]))
+
+    def rebuild_ftp_tree(self):
+        self.ftp_tree.delete(*self.ftp_tree.get_children())
+
+        # Add parent directory ".." if not in root
+        if self.remote_path != "/":
+            self.ftp_tree.insert("", "end", text="📁 ..", values=("", "", ""))
+
+        # Filter and display
+        for item in self.ftp_files_data:
+            name = item[0]
+            # Check if name matches filter
+            if self.ftp_filter and self.ftp_filter not in name.lower():
+                continue
+            self.ftp_tree.insert("", "end", text=name, values=(item[1], item[2], item[3]))
 
     def log(self, message):
         self.log_text.config(state="normal")
@@ -768,14 +894,14 @@ class FTPClient:
             return "755"
 
     def refresh_local_files(self):
-        self.local_tree.delete(*self.local_tree.get_children())
+        self.local_files_data = []
+        self.local_filter = ""
+        self.local_filter_var.set("")
+
         try:
             path = Path(self.local_path_var.get())
             if not path.exists():
                 return
-
-            # Add parent directory ".."
-            self.local_tree.insert("", "end", text="📁 ..", values=("", "", ""))
 
             for item in sorted(path.iterdir()):
                 try:
@@ -789,18 +915,21 @@ class FTPClient:
                     mtime = datetime.fromtimestamp(item.stat().st_mtime).strftime("%d.%m.%Y %H:%M")
                     perms = self.get_file_perms(item)
 
-                    self.local_tree.insert("", "end", text=name, values=(size, mtime, perms))
+                    self.local_files_data.append((name, size, mtime, perms))
                 except:
                     pass
         except:
             pass
+
+        # Rebuild tree display
+        self.rebuild_local_tree()
 
     def on_local_double_click(self, event):
         item = self.local_tree.selection()
         if not item:
             return
 
-        name = self.local_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "")
+        name = self.local_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "").strip()
 
         if name == "..":
             self.go_up_local()
@@ -812,6 +941,10 @@ class FTPClient:
     def on_local_right_click(self, event):
         item = self.local_tree.selection()
         if not item:
+            return
+
+        name = self.local_tree.item(item, "text").strip()
+        if name == "📁 ..":
             return
 
         menu = tk.Menu(self.root, tearoff=0)
@@ -853,15 +986,13 @@ class FTPClient:
             messagebox.showwarning("Uyarı", "FTP'ye bağlanmadınız")
             return
 
-        self.ftp_tree.delete(*self.ftp_tree.get_children())
+        self.ftp_files_data = []
+        self.ftp_filter = ""
+        self.ftp_filter_var.set("")
 
         try:
             self.ftp.cwd(self.ftp_path_var.get())
             self.remote_path = self.ftp_path_var.get()
-
-            # Add parent directory
-            if self.remote_path != "/":
-                self.ftp_tree.insert("", "end", text="📁 ..", values=("", "", ""))
 
             try:
                 listing = []
@@ -903,7 +1034,7 @@ class FTPClient:
                             # Convert unix perms to octal
                             octal = self.perms_to_octal(perms) if len(perms) >= 10 else "755"
 
-                            self.ftp_tree.insert("", "end", text=name, values=(size_display, date_str, f"{perms} {octal}"))
+                            self.ftp_files_data.append((name, size_display, date_str, f"{perms} {octal}"))
                     except:
                         pass
             except:
@@ -915,23 +1046,26 @@ class FTPClient:
                             self.ftp.cwd(self.remote_path)
                             self.ftp.cwd(f)
                             name = "📁 " + f
-                            self.ftp_tree.insert("", "end", text=name, values=("", "", ""))
+                            self.ftp_files_data.append((name, "", "", ""))
                             self.ftp.cwd(self.remote_path)
                         except:
                             name = "📄 " + f
-                            self.ftp_tree.insert("", "end", text=name, values=("", "", ""))
+                            self.ftp_files_data.append((name, "", "", ""))
 
             self.log(f"✓ Klasör listelendi: {self.remote_path}")
         except Exception as e:
             messagebox.showerror("Hata", f"Klasör açılamadı: {str(e)}")
             self.log(f"✗ Hata: {str(e)}")
 
+        # Rebuild tree display
+        self.rebuild_ftp_tree()
+
     def on_ftp_double_click(self, event):
         item = self.ftp_tree.selection()
         if not item:
             return
 
-        name = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "")
+        name = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "").strip()
 
         if name == "..":
             self.go_up_ftp()
@@ -941,6 +1075,10 @@ class FTPClient:
     def on_ftp_right_click(self, event):
         item = self.ftp_tree.selection()
         if not item:
+            return
+
+        name = self.ftp_tree.item(item, "text").strip()
+        if name == "📁 ..":
             return
 
         menu = tk.Menu(self.root, tearoff=0)
@@ -999,7 +1137,7 @@ class FTPClient:
             messagebox.showwarning("Uyarı", "Dosya seçiniz")
             return
 
-        filename = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "")
+        filename = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "").strip()
 
         if self.ftp_tree.item(item, "text").startswith("📁"):
             messagebox.showwarning("Uyarı", "Klasörü indiremezsiniz")
@@ -1074,8 +1212,10 @@ class FTPClient:
         if selected_item:
             # Get selected file from tree
             filename_display = self.local_tree.item(selected_item, "text")
+            # Remove emoji prefixes
+            filename_clean = filename_display.replace("📁 ", "").replace("📄 ", "")
             current_path = self.local_path_var.get()
-            filepath = str(Path(current_path) / filename_display)
+            filepath = str(Path(current_path) / filename_clean)
 
             # Check if it's a file (not a directory)
             if not Path(filepath).is_file():
@@ -1178,7 +1318,7 @@ class FTPClient:
             messagebox.showwarning("Uyarı", "Dosya seçiniz")
             return
 
-        filename = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "")
+        filename = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "").strip()
 
         if not messagebox.askyesno("Onayla", f"Silmek istiyormusunuz: {filename}?"):
             return
@@ -1230,7 +1370,7 @@ class FTPClient:
             item = self.ftp_tree.selection()
             if not item:
                 return
-            filename = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "")
+            filename = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "").strip()
         else:
             filename = test_filename
 
@@ -1387,7 +1527,7 @@ class FTPClient:
             item = self.local_tree.selection()
             if not item:
                 return
-            filename = self.local_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "")
+            filename = self.local_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "").strip()
             path = Path(self.local_path_var.get()) / filename
 
             if path.exists():
@@ -1398,7 +1538,7 @@ class FTPClient:
             item = self.ftp_tree.selection()
             if not item:
                 return
-            filename = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "")
+            filename = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "").strip()
             values = self.ftp_tree.item(item, "values")
             info = f"Adı: {filename}\nBoyut: {values[0]}\nDeğişme: {values[1]}\nYetki: {values[2]}"
             messagebox.showinfo("Özellikler", info)
