@@ -948,8 +948,7 @@ class FTPClient:
             return
 
         menu = tk.Menu(self.root, tearoff=0)
-        menu.add_command(label="📥 İndir", command=self.download)
-        menu.add_command(label="📤 Yükle", command=self.upload)
+        menu.add_command(label="📤 Yükle", command=lambda: self.upload_selected_local())
         menu.add_separator()
         menu.add_command(label="🔍 Özellikler", command=lambda: self.show_properties(True))
 
@@ -957,6 +956,30 @@ class FTPClient:
             menu.tk_popup(event.x_root, event.y_root)
         finally:
             menu.grab_release()
+
+    def upload_selected_local(self):
+        if not self.ftp:
+            messagebox.showwarning("Uyarı", "FTP'ye bağlanmadınız")
+            return
+
+        selected_item = self.local_tree.selection()
+        if not selected_item:
+            messagebox.showwarning("Uyarı", "Dosya seçiniz")
+            return
+
+        filename_display = self.local_tree.item(selected_item, "text")
+        filename_clean = filename_display.replace("📁 ", "").replace("📄 ", "").strip()
+        current_path = self.local_path_var.get()
+        filepath = str(Path(current_path) / filename_clean)
+
+        if not Path(filepath).exists():
+            messagebox.showerror("Hata", "Dosya bulunamadı")
+            return
+
+        filename = Path(filepath).name
+
+        # Check for conflicts
+        self.check_remote_conflict(filename, filepath)
 
     def navigate_local(self, path):
         try:
