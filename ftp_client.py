@@ -12,8 +12,11 @@ from collections import deque
 import json
 import urllib.request
 import webbrowser
+import shutil
+import tempfile
+import subprocess
 
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 
 try:
     from tkinterdnd2 import DND_FILES, ACTION_COPY, Tk as TkDND
@@ -710,12 +713,51 @@ class FTPClient:
                 "Yeni Version Mevcut",
                 f"FTP Client Pro {new_version} versiyonu mevcut.\n\n"
                 f"Şu anda: v{APP_VERSION}\n\n"
-                f"Şimdi indir?"
+                f"Otomatik güncelle ve yeniden başlat?"
             )
             if result:
-                webbrowser.open(release_url)
+                Thread(target=self.download_and_update, args=(download_url,), daemon=False).start()
         except:
             pass
+
+    def download_and_update(self, download_url):
+        try:
+            temp_dir = Path(tempfile.gettempdir()) / "ftp_client_update"
+            temp_dir.mkdir(exist_ok=True)
+            temp_exe = temp_dir / "ftp_client_new.exe"
+
+            # Download new EXE
+            messagebox.showinfo("Güncelleme", "Yeni version indiriliyor...")
+            urllib.request.urlretrieve(download_url, str(temp_exe))
+
+            if not temp_exe.exists():
+                messagebox.showerror("Hata", "İndirme başarısız oldu")
+                return
+
+            # Create update script
+            script_path = temp_dir / "update.bat"
+            current_exe = Path(sys.executable) if getattr(sys, 'frozen', False) else Path(__file__).parent / "ftp_client.exe"
+
+            script_content = f"""@echo off
+timeout /t 2 /nobreak
+taskkill /IM ftp_client.exe /F 2>nul
+timeout /t 1 /nobreak
+copy "{temp_exe}" "{current_exe}" /Y
+start "" "{current_exe}"
+rmdir /s /q "{temp_dir}"
+"""
+
+            script_path.write_text(script_content)
+
+            # Show progress and restart
+            messagebox.showinfo("Güncelleme", "Güncelleme tamamlandı. Uygulama yeniden başlatılacak...")
+            subprocess.Popen(str(script_path), creationflags=subprocess.CREATE_NO_WINDOW)
+
+            # Exit current app
+            self.root.quit()
+
+        except Exception as e:
+            messagebox.showerror("Hata", f"Güncelleme sırasında hata: {str(e)}")
 
     def log(self, message):
         self.log_text.config(state="normal")
