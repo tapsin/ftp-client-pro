@@ -25,6 +25,8 @@ Profesyonel bir FTP istemcisi - Python ve Tkinter ile geliştirilmiş, modern ar
 
 ## 🚀 Kurulum
 
+> **Yazma izni:** `ftp_client.exe` dosyasını, kullanıcı hesabınızın dosya oluşturup değiştirebildiği bir klasöre koyun. Uygulama bağlantı veritabanını bu klasörde tutar ve otomatik güncelleme sırasında EXE ile simge dosyalarını burada yeniler.
+
 ### PyInstaller ile Standalone EXE Oluştur
 
 ```bash
