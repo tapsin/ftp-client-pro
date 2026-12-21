@@ -16,7 +16,7 @@ import shutil
 import tempfile
 import subprocess
 
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.0.9"
 
 try:
     from tkinterdnd2 import DND_FILES, ACTION_COPY, Tk as TkDND
@@ -734,52 +734,58 @@ class FTPClient:
                 messagebox.showerror("Hata", "İndirme başarısız oldu")
                 return
 
-            # Copy icon files to temp dir
-            app_dir = Path(__file__).parent if not getattr(sys, 'frozen', False) else Path(sys.executable).parent
-            icon_files = ["icon.ico", "icon.png", "ilrehberim-icon.png", "ilrehberim-icon250x250.png"]
-            for icon_file in icon_files:
-                src = app_dir / icon_file
-                if src.exists():
-                    shutil.copy2(str(src), str(temp_dir / icon_file))
-
-            # Create update script
-            script_path = temp_dir / "update.bat"
+            # Get app directory
             current_exe = Path(sys.executable) if getattr(sys, 'frozen', False) else Path(__file__).parent / "ftp_client.exe"
             current_app_dir = current_exe.parent
 
-            script_content = f"""@echo off
-setlocal enabledelayedexpansion
-timeout /t 2 /nobreak
-taskkill /IM ftp_client.exe /F >nul 2>&1
-timeout /t 2 /nobreak
-copy "{temp_exe}" "{current_exe}" /Y >nul 2>&1
-if exist "{temp_exe}" (
-    copy "{temp_dir / 'icon.ico'}" "{current_app_dir / 'icon.ico'}" /Y >nul 2>&1
-    copy "{temp_dir / 'icon.png'}" "{current_app_dir / 'icon.png'}" /Y >nul 2>&1
-    copy "{temp_dir / 'ilrehberim-icon.png'}" "{current_app_dir / 'ilrehberim-icon.png'}" /Y >nul 2>&1
-    copy "{temp_dir / 'ilrehberim-icon250x250.png'}" "{current_app_dir / 'ilrehberim-icon250x250.png'}" /Y >nul 2>&1
-)
-timeout /t 3 /nobreak
-pushd "{current_app_dir}"
-set PATH=%CD%;%PATH%
-start "" ftp_client.exe
-popd
-timeout /t 2 /nobreak
-rmdir /s /q "{temp_dir}" >nul 2>&1
-endlocal
-"""
-
-            script_path.write_text(script_content)
-
-            # Show progress and restart
+            # Show progress
             messagebox.showinfo("Güncelleme", "Güncelleme tamamlandı. Uygulama yeniden başlatılacak...")
-            subprocess.Popen(str(script_path), creationflags=subprocess.CREATE_NO_WINDOW)
 
-            # Exit current app
+            # Close current app first
             self.root.quit()
+
+            # Wait a bit for app to close
+            Thread(target=self.perform_update, args=(temp_exe, temp_dir, current_exe, current_app_dir), daemon=False).start()
 
         except Exception as e:
             messagebox.showerror("Hata", f"Güncelleme sırasında hata: {str(e)}")
+
+    def perform_update(self, temp_exe, temp_dir, current_exe, current_app_dir):
+        try:
+            import time
+            time.sleep(2)
+
+            # Kill any remaining processes
+            os.system("taskkill /IM ftp_client.exe /F >nul 2>&1")
+            time.sleep(1)
+
+            # Copy new exe
+            shutil.copy2(str(temp_exe), str(current_exe))
+
+            # Copy icon files
+            icon_files = ["icon.ico", "icon.png", "ilrehberim-icon.png", "ilrehberim-icon250x250.png"]
+            for icon_file in icon_files:
+                src = temp_dir / icon_file
+                dst = current_app_dir / icon_file
+                if src.exists():
+                    shutil.copy2(str(src), str(dst))
+
+            time.sleep(1)
+
+            # Start new exe with proper cwd
+            subprocess.Popen(
+                str(current_exe),
+                cwd=str(current_app_dir),
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+            )
+
+            time.sleep(2)
+
+            # Cleanup temp dir
+            shutil.rmtree(str(temp_dir), ignore_errors=True)
+
+        except Exception as e:
+            pass
 
     def log(self, message):
         self.log_text.config(state="normal")
