@@ -171,7 +171,10 @@ class FTPClient:
         self.root.title("FTP Client Pro")
 
         # Set window icon using APP_DIR (reliable for bundled exe)
-        icon_ico = APP_DIR / "icon.ico"
+        # Try owl_icon.ico first (baykus), fallback to icon.ico
+        icon_ico = APP_DIR / "owl_icon.ico"
+        if not icon_ico.exists():
+            icon_ico = APP_DIR / "icon.ico"
         icon_png = APP_DIR / "icon.png"
 
         if icon_ico.exists():
