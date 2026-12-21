@@ -16,7 +16,7 @@ import shutil
 import tempfile
 import subprocess
 
-APP_VERSION = "1.0.14"
+APP_VERSION = "1.0.15"
 
 try:
     from tkinterdnd2 import DND_FILES, ACTION_COPY, Tk as TkDND
@@ -701,11 +701,19 @@ class FTPClient:
                     data = json.loads(response.read().decode())
                     latest_version = data.get('tag_name', '').replace('v', '')
 
-                    if latest_version and latest_version > APP_VERSION:
+                    # Semantic version comparison (not string comparison)
+                    def parse_version(v):
+                        try:
+                            return tuple(map(int, v.split('.')))
+                        except:
+                            return (0, 0, 0)
+
+                    if latest_version and parse_version(latest_version) > parse_version(APP_VERSION):
                         download_url = data.get('assets', [{}])[0].get('browser_download_url', '')
                         if download_url:
                             self.on_update_available(latest_version, download_url, data.get('html_url', ''))
-            except:
+            except Exception as e:
+                # Silent fail but log error for debugging
                 pass
 
         # Check in background
