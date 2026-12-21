@@ -748,19 +748,25 @@ class FTPClient:
             current_app_dir = current_exe.parent
 
             script_content = f"""@echo off
+setlocal enabledelayedexpansion
 timeout /t 2 /nobreak
-taskkill /IM ftp_client.exe /F 2>nul
+taskkill /IM ftp_client.exe /F >nul 2>&1
 timeout /t 2 /nobreak
 copy "{temp_exe}" "{current_exe}" /Y >nul 2>&1
-copy "{temp_dir / 'icon.ico'}" "{current_app_dir / 'icon.ico'}" /Y >nul 2>&1
-copy "{temp_dir / 'icon.png'}" "{current_app_dir / 'icon.png'}" /Y >nul 2>&1
-copy "{temp_dir / 'ilrehberim-icon.png'}" "{current_app_dir / 'ilrehberim-icon.png'}" /Y >nul 2>&1
-copy "{temp_dir / 'ilrehberim-icon250x250.png'}" "{current_app_dir / 'ilrehberim-icon250x250.png'}" /Y >nul 2>&1
-timeout /t 2 /nobreak
-cd /d "{current_app_dir}"
-start "" ftp_client.exe
+if exist "{temp_exe}" (
+    copy "{temp_dir / 'icon.ico'}" "{current_app_dir / 'icon.ico'}" /Y >nul 2>&1
+    copy "{temp_dir / 'icon.png'}" "{current_app_dir / 'icon.png'}" /Y >nul 2>&1
+    copy "{temp_dir / 'ilrehberim-icon.png'}" "{current_app_dir / 'ilrehberim-icon.png'}" /Y >nul 2>&1
+    copy "{temp_dir / 'ilrehberim-icon250x250.png'}" "{current_app_dir / 'ilrehberim-icon250x250.png'}" /Y >nul 2>&1
+)
 timeout /t 3 /nobreak
+pushd "{current_app_dir}"
+set PATH=%CD%;%PATH%
+start "" ftp_client.exe
+popd
+timeout /t 2 /nobreak
 rmdir /s /q "{temp_dir}" >nul 2>&1
+endlocal
 """
 
             script_path.write_text(script_content)
