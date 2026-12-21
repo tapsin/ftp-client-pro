@@ -1105,8 +1105,7 @@ class FTPClient:
             return
 
         menu = tk.Menu(self.root, tearoff=0)
-        menu.add_command(label="📥 İndir", command=self.download)
-        menu.add_command(label="📤 Yükle", command=self.upload)
+        menu.add_command(label="📥 İndir", command=lambda: self.download_selected_ftp())
         menu.add_command(label="🗑️ Sil", command=self.delete_remote)
         menu.add_separator()
         menu.add_command(label="🔐 Yetki Değiştir", command=lambda: self.change_permissions())
@@ -1116,6 +1115,61 @@ class FTPClient:
             menu.tk_popup(event.x_root, event.y_root)
         finally:
             menu.grab_release()
+
+    def download_selected_ftp(self):
+        if not self.ftp:
+            messagebox.showwarning("Uyarı", "FTP'ye bağlanmadınız")
+            return
+
+        item = self.ftp_tree.selection()
+        if not item:
+            messagebox.showwarning("Uyarı", "Dosya seçiniz")
+            return
+
+        filename = self.ftp_tree.item(item, "text").replace("📁 ", "").replace("📄 ", "").strip()
+
+        if self.ftp_tree.item(item, "text").startswith("📁"):
+            messagebox.showwarning("Uyarı", "Klasörü indiremezsiniz")
+            return
+
+        # Ask for save location
+        save_path = filedialog.asksaveasfilename(initialfile=filename)
+        if not save_path:
+            return
+
+        # Check for local file conflict
+        if Path(save_path).exists():
+            local_stat = Path(save_path).stat()
+            local_size = f"{local_stat.st_size / 1024:.1f} KB"
+            local_date = datetime.fromtimestamp(local_stat.st_mtime).strftime("%d.%m.%Y %H:%M")
+
+            # Get remote file info from tree
+            values = self.ftp_tree.item(item, "values")
+            remote_size = values[0] if len(values) > 0 else "N/A"
+            remote_date = values[1] if len(values) > 1 else "N/A"
+
+            conflicts = [{
+                'name': filename,
+                'local_size': local_size,
+                'remote_size': remote_size,
+                'local_date': local_date,
+                'remote_date': remote_date
+            }]
+
+            dialog = ConflictDialog(self.root, conflicts)
+            self.root.wait_window(dialog.dialog)
+
+            if dialog.result is False:
+                self.log(f"⏹️ İptal: {filename}")
+                return
+            elif dialog.result is None:
+                self.log(f"⏭️ Atlandı: {filename}")
+                return
+            elif filename not in dialog.result:
+                self.log(f"⏭️ Atlandı: {filename}")
+                return
+
+        self.do_download(filename, save_path)
 
     def navigate_ftp(self, path):
         try:
