@@ -16,7 +16,7 @@ import shutil
 import tempfile
 import subprocess
 
-APP_VERSION = "1.0.9"
+APP_VERSION = "1.0.10"
 
 try:
     from tkinterdnd2 import DND_FILES, ACTION_COPY, Tk as TkDND
@@ -763,14 +763,32 @@ class FTPClient:
     def perform_update(self, temp_exe, temp_dir, current_exe, current_app_dir):
         try:
             import time
+            import psutil
+
+            # Wait for all ftp_client processes to fully close
+            for _ in range(10):
+                try:
+                    for proc in psutil.process_iter(['name']):
+                        if proc.info['name'] == 'ftp_client.exe':
+                            proc.kill()
+                except:
+                    pass
+                time.sleep(1)
+
+            # Extra wait to ensure file handles are released
             time.sleep(2)
 
-            # Kill any remaining processes
-            os.system("taskkill /IM ftp_client.exe /F >nul 2>&1")
-            time.sleep(1)
-
             # Copy new exe
-            shutil.copy2(str(temp_exe), str(current_exe))
+            max_retries = 5
+            for attempt in range(max_retries):
+                try:
+                    shutil.copy2(str(temp_exe), str(current_exe))
+                    break
+                except Exception as e:
+                    if attempt < max_retries - 1:
+                        time.sleep(1)
+                    else:
+                        raise
 
             # Copy icon files
             icon_files = ["icon.ico", "icon.png", "ilrehberim-icon.png", "ilrehberim-icon250x250.png"]
