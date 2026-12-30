@@ -10,10 +10,10 @@ from datetime import datetime
 import stat
 from collections import deque
 import updater
-from transfers import upload_paths
+from transfers import upload_paths, matches
 import webbrowser
 
-APP_VERSION = "1.0.19"
+APP_VERSION = "1.0.20"
 
 try:
     from tkinterdnd2 import DND_FILES, COPY, REFUSE_DROP, Tk as TkDND
@@ -161,6 +161,81 @@ class ConflictDialog:
     def cancel(self):
         self.result = False
         self.dialog.destroy()
+
+class UploadDialog:
+    def __init__(self, parent, rows):
+        self.rows = rows
+        self.result = None
+        win = self.dialog = tk.Toplevel(parent)
+        win.title("Toplu yükleme · FTP Client Pro")
+        win.geometry(f"{min(1240, win.winfo_screenwidth()-60)}x540")
+        win.minsize(720, 380)
+        win.transient(parent)
+        win.grab_set()
+        self.summary = ttk.Label(win, padding=12)
+        self.summary.pack(anchor="w")
+        bar = ttk.Frame(win, padding=10)
+        bar.pack(side="bottom", fill="x")
+        self.size = tk.BooleanVar(win, True)
+        self.date = tk.BooleanVar(win, False)
+        filters = ttk.Frame(win, padding=6)
+        filters.pack(side="bottom", fill="x")
+        for label, var in [("Boyutu farklı", self.size), ("Değiştirme tarihi farklı", self.date)]:
+            ttk.Checkbutton(filters, text=label, variable=var, command=self.apply_filters).pack(side="left", padx=6)
+        ttk.Label(filters, text="Yeni dosyalar seçilir. İki ölçütten birinin tutması yeterli.").pack(side="left")
+        for label, action in [("Filtreyi uygula", self.apply_filters),
+                              ("Tümünü seç", lambda: self.choose(True)),
+                              ("Seçimi kaldır", lambda: self.choose(False))]:
+            ttk.Button(bar, text=label, command=action).pack(side="left", padx=3)
+        self.submit = ttk.Button(bar, text="Seçilileri Yükle", command=self.apply)
+        self.submit.pack(side="right")
+        ttk.Button(bar, text="İptal", command=win.destroy).pack(side="right", padx=6)
+        ttk.Label(win, text="Satıra tıklayarak seçimi değiştirin. Eşit boyut, aynı içerik anlamına gelmez. Bilinmeyen değerler (?) o ölçütte seçilmez.",
+                  wraplength=700, padding=8).pack(side="bottom", anchor="w")
+        cols = ("Seç", "Hedef yolu", "Yerel (bayt)", "Sunucu (bayt)", "Boyut", "Yerel tarih", "Sunucu tarihi")
+        tree = self.tree = ttk.Treeview(win, columns=cols, show="headings", selectmode="none")
+        for col, width in zip(cols, (45, 380, 110, 110, 95, 155, 155)):
+            tree.heading(col, text=col)
+            tree.column(col, width=width, stretch=col == cols[1])
+        scroll = ttk.Scrollbar(win, command=tree.yview)
+        scroll.pack(side="right", fill="y")
+        horizontal = ttk.Scrollbar(win, orient="horizontal", command=tree.xview)
+        horizontal.pack(side="bottom", fill="x")
+        tree.configure(yscrollcommand=scroll.set, xscrollcommand=horizontal.set)
+        tree.pack(fill="both", expand=True)
+        for i, row in enumerate(rows):
+            tree.insert("", "end", iid=str(i), values=("", row["target"], row["local_size"],
+                                                        row["remote_size"], row["status"], row.get("local_date", "-"), row.get("remote_date", "-")))
+        tree.tag_configure("checked", background="#d6edff", foreground="#123453")
+        tree.bind("<Button-1>", self.toggle)
+        self.apply_filters()
+
+    def toggle(self, event):
+        key = self.tree.identify_row(event.y)
+        if key and self.tree.identify_region(event.x, event.y) == "cell":
+            self.keys.symmetric_difference_update([key])
+            self.refresh([key])
+
+    def choose(self, value):
+        self.keys = set(self.tree.get_children()) if value else set()
+        self.refresh()
+
+    def apply_filters(self):
+        self.keys = {str(i) for i, row in enumerate(self.rows) if matches(row, self.size.get(), self.date.get())}
+        self.refresh()
+
+    def refresh(self, keys=None):
+        for key in keys or self.tree.get_children():
+            checked = key in self.keys
+            self.tree.set(key, "Seç", "✓" if checked else "")
+            self.tree.item(key, tags=("checked",) if checked else ())
+        self.summary.config(text=f"{len(self.rows)} öğe   ·   {len(self.keys)} seçili   ·   Seçili mevcut dosyaların üzerine yazılacak")
+        self.submit.config(state="normal" if self.keys else "disabled")
+
+    def apply(self):
+        self.result = {self.rows[int(key)]["target"] for key in self.keys}
+        self.dialog.destroy()
+
 
 class FTPClient:
     def __init__(self, root):
@@ -1277,29 +1352,26 @@ class FTPClient:
         ttk.Button(progress, text="İptal", command=cancelled.set).pack(pady=8)
         progress.grab_set()
 
-        def confirm(path, target, facts):
+        def confirm(rows):
             ready = Event()
             decision = []
-
             def ask():
                 try:
-                    stat = path.stat()
-                    dialog = ConflictDialog(progress, [dict(
-                        name=target, local_size=str(stat.st_size),
-                        local_date=datetime.fromtimestamp(stat.st_mtime).strftime("%d.%m.%Y %H:%M"),
-                        remote_size=facts.get("size", "?"), remote_date=facts.get("modify", "?"))])
-                    progress.wait_window(dialog.dialog)
-                    if dialog.result is False:
-                        cancelled.set()
-                    decision.append(bool(dialog.result and target in dialog.result))
+                    if not cancelled.is_set():
+                        dialog = UploadDialog(progress, rows)
+                        progress.wait_window(dialog.dialog)
+                        decision.append(dialog.result)
+                except Exception as exc:
+                    decision.append(exc)
                 finally:
-                    progress.grab_set()
                     ready.set()
-
+                    progress.grab_set()
             self.root.after(0, ask)
             ready.wait()
-            if cancelled.is_set():
+            if not decision or cancelled.is_set():
                 raise InterruptedError
+            if isinstance(decision[0], Exception):
+                raise decision[0]
             return decision[0]
 
         def show_status(message):

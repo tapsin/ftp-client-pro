@@ -8,7 +8,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from transfers import upload_paths
+from transfers import upload_paths, matches
 
 
 class Handler(socketserver.StreamRequestHandler):
@@ -111,11 +111,42 @@ class TestUploads(unittest.TestCase):
             paths = sample(Path(d) / "local", "Örnek")
             (paths[0] / "ftp_connections.db").write_bytes(b"synthetic")
             server.files["/target/Örnek.txt"] = b"keep"
-            upload_paths(ftp, "/target", paths, lambda *_: False, lambda _: None)
+            upload_paths(ftp, "/target", paths, lambda rows: {r["target"] for r in rows if matches(r, True, False)}, lambda _: None)
             self.assertEqual(server.files["/target/Örnek.txt"], b"keep")
-            upload_paths(ftp, "/target", paths, lambda *_: True, lambda _: None)
+            upload_paths(ftp, "/target", paths, lambda rows: {r["target"] for r in rows}, lambda _: None)
             self.assertEqual(server.files["/target/Örnek.txt"], "Örnek".encode())
             self.assertEqual(server.files["/target/Örnek Klasör/alt {test}/İç/veri.bin"], bytes(range(256))*100)
             self.assertIn("/target/Örnek Klasör/alt {test}/İç/boş", server.dirs)
             self.assertEqual(len(server.files), 4)
             self.assertEqual(ftp.pwd(), "/")
+
+
+    def test_combined_filters(self):
+        from unittest.mock import Mock
+        from datetime import datetime, timezone
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "nested"
+            folder.mkdir()
+            ftp = Mock()
+            stamp = datetime(2024, 1, 1, tzinfo=timezone.utc).timestamp()
+            files = []
+            for name, size, second in [('same', 1, 0), ('date', 1, 1), ('size', 2, 0), ('both', 2, 1)]:
+                path = folder / name
+                path.write_bytes(b'x')
+                os.utime(path, (stamp, stamp))
+                files.append((name, dict(type='file', size=str(size), modify=f'2024010100000{second}')))
+            (folder / 'new').touch()
+            ftp.mlsd.side_effect = lambda path: [('nested', dict(type='dir'))] if path == '/target' else files
+            def choose(rows):
+                ftp.storbinary.assert_not_called()
+                ftp.mkd.assert_not_called()
+                for size,date,expected in [(True,False,{'size','both','new'}),(False,True,{'date','both','new'}),
+                                           (True,True,{'size','date','both','new'}),(False,False,{'new'})]:
+                    self.assertEqual({r['path'].name for r in rows if matches(r,size,date)},expected)
+                return {r['target'] for r in rows if matches(r,False,True)}
+            confirm = Mock(side_effect=choose)
+            upload_paths(ftp, '/target', [folder], confirm, print)
+            confirm.assert_called_once()
+            self.assertEqual({c.args[0] for c in ftp.storbinary.call_args_list},
+                             {'STOR /target/nested/' + n for n in ('date','both','new')})

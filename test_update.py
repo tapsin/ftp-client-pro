@@ -70,12 +70,12 @@ class Tests(unittest.TestCase):
 
     def test_package(self):
         from PyInstaller.archive.readers import CArchiveReader
-        path = Path("dist/v1.0.19") / u.ASSET
+        path = Path("dist/v1.0.20") / u.ASSET
         archive = CArchiveReader(str(path))
         for name in u.ICONS:
             self.assertEqual(archive.extract(name), Path(name).read_bytes())
         self.assertFalse(any(n.lower().endswith((".db", ".sqlite", ".sqlite3", ".log", ".env", ".pem", ".key")) for n in archive.toc))
-        self.assertIn(b"1.0.19", archive.extract("ftp_client"))
+        self.assertIn(b"1.0.20", archive.extract("ftp_client"))
 
     def test_windows_icon_resources(self):
         import struct
@@ -90,7 +90,7 @@ class Tests(unittest.TestCase):
                     frame = image.ico.getimage((n, n))
                     self.assertEqual(frame.size, (n, n))
                     self.assertEqual(frame.getchannel("A").getextrema(), (0, 255))
-        with pefile.PE(str(Path("dist/v1.0.19") / u.ASSET), fast_load=True) as pe:
+        with pefile.PE(str(Path("dist/v1.0.20") / u.ASSET), fast_load=True) as pe:
             pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
             group = next(e for e in pe.DIRECTORY_ENTRY_RESOURCE.entries if e.id == 14)
             data = group.directory.entries[0].directory.entries[0].data.struct
@@ -100,7 +100,7 @@ class Tests(unittest.TestCase):
 
     def test_bundled_drag_and_drop(self):
         from PyInstaller.archive.readers import CArchiveReader
-        archive = CArchiveReader(str(Path("dist/v1.0.19") / u.ASSET))
+        archive = CArchiveReader(str(Path("dist/v1.0.20") / u.ASSET))
         modules = archive.open_embedded_archive("PYZ.pyz").toc
         for module in ("tkinterdnd2", "tkinterdnd2.TkinterDnD", "transfers"):
             self.assertIn(module, modules)
