@@ -13,7 +13,7 @@ import updater
 from transfers import upload_paths, matches
 import webbrowser
 
-APP_VERSION = "1.0.20"
+APP_VERSION = "1.0.21"
 
 try:
     from tkinterdnd2 import DND_FILES, COPY, REFUSE_DROP, Tk as TkDND
@@ -182,7 +182,7 @@ class UploadDialog:
         filters.pack(side="bottom", fill="x")
         for label, var in [("Boyutu farklı", self.size), ("Değiştirme tarihi farklı", self.date)]:
             ttk.Checkbutton(filters, text=label, variable=var, command=self.apply_filters).pack(side="left", padx=6)
-        ttk.Label(filters, text="Yeni dosyalar seçilir. İki ölçütten birinin tutması yeterli.").pack(side="left")
+        ttk.Button(filters, text="Elle seç", command=self.manual).pack(side="left", padx=8)
         for label, action in [("Filtreyi uygula", self.apply_filters),
                               ("Tümünü seç", lambda: self.choose(True)),
                               ("Seçimi kaldır", lambda: self.choose(False))]:
@@ -190,13 +190,14 @@ class UploadDialog:
         self.submit = ttk.Button(bar, text="Seçilileri Yükle", command=self.apply)
         self.submit.pack(side="right")
         ttk.Button(bar, text="İptal", command=win.destroy).pack(side="right", padx=6)
-        ttk.Label(win, text="Satıra tıklayarak seçimi değiştirin. Eşit boyut, aynı içerik anlamına gelmez. Bilinmeyen değerler (?) o ölçütte seçilmez.",
+        ttk.Label(win, text="Elle seç ile listeyi temizleyip istediğiniz satırları işaretleyin. Eşit boyuttaki dosyaları da seçebilirsiniz. Filtreyi uygulamak seçimi yeniler.",
                   wraplength=700, padding=8).pack(side="bottom", anchor="w")
         cols = ("Seç", "Hedef yolu", "Yerel (bayt)", "Sunucu (bayt)", "Boyut", "Yerel tarih", "Sunucu tarihi")
         tree = self.tree = ttk.Treeview(win, columns=cols, show="headings", selectmode="none")
         for col, width in zip(cols, (45, 380, 110, 110, 95, 155, 155)):
             tree.heading(col, text=col)
             tree.column(col, width=width, stretch=col == cols[1])
+        tree.column("Seç", anchor="center")
         scroll = ttk.Scrollbar(win, command=tree.yview)
         scroll.pack(side="right", fill="y")
         horizontal = ttk.Scrollbar(win, orient="horizontal", command=tree.xview)
@@ -210,6 +211,12 @@ class UploadDialog:
         tree.bind("<Button-1>", self.toggle)
         self.apply_filters()
 
+    def manual(self):
+        self.size.set(False)
+        self.date.set(False)
+        self.choose(False)
+        self.tree.focus_set()
+
     def toggle(self, event):
         key = self.tree.identify_row(event.y)
         if key and self.tree.identify_region(event.x, event.y) == "cell":
@@ -221,13 +228,14 @@ class UploadDialog:
         self.refresh()
 
     def apply_filters(self):
-        self.keys = {str(i) for i, row in enumerate(self.rows) if matches(row, self.size.get(), self.date.get())}
+        size, date = self.size.get(), self.date.get()
+        self.keys = {str(i) for i, row in enumerate(self.rows) if matches(row, size, date)} if size or date else set()
         self.refresh()
 
     def refresh(self, keys=None):
         for key in keys or self.tree.get_children():
             checked = key in self.keys
-            self.tree.set(key, "Seç", "✓" if checked else "")
+            self.tree.set(key, "Seç", "☑" if checked else "☐")
             self.tree.item(key, tags=("checked",) if checked else ())
         self.summary.config(text=f"{len(self.rows)} öğe   ·   {len(self.keys)} seçili   ·   Seçili mevcut dosyaların üzerine yazılacak")
         self.submit.config(state="normal" if self.keys else "disabled")
